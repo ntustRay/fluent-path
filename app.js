@@ -103,6 +103,7 @@ let chosen = null,
   currentNote = null,
   lastSelection = "",
   noticeTimer;
+let listeningPlayback = null;
 const routes = { map: "練習", review: "錯題", library: "教材", notes: "筆記" };
 const focusOptions = { mixed: "三類輪練", ...Object.fromEntries(Object.entries(workTracks).map(([id, track]) => [id, track.title])) };
 let renderedDay;
@@ -117,6 +118,15 @@ function toast(message) {
   n.classList.add("show");
   clearTimeout(noticeTimer);
   noticeTimer = setTimeout(() => n.classList.remove("show"), 3400);
+}
+function setListeningPlayback(playback) {
+  listeningPlayback = playback;
+  const stop = main.querySelector('[data-do="stop-listening"]');
+  if (stop) stop.disabled = !playback;
+}
+function stopPlayback() {
+  setListeningPlayback(null);
+  stopSpeaking();
 }
 function save() {
   try {
@@ -385,7 +395,7 @@ function quiz() {
   return `<div class="inner quiz">${innerHead(a.title, "", backHref, backText)}
  <div class="quiz-progress"><span>第 ${a.index + 1} / ${a.ids.length} 題</span><b>${a.score * 10} XP</b></div>${progress(a.index + (answered ? 1 : 0), a.ids.length)}
  <section class="study-card"><div class="question-meta"><span>${esc(tracks[found.lesson.track].type)}挑戰</span><button data-do="question-note">${icon("edit")} 筆記</button></div>
- ${q.transcript ? `<div class="listen"><button class="button primary" data-do="listen">${icon("volume")} ${q.work ? "播放英文" : "播放音檔"}</button><button data-do="slow">慢速 0.8×</button></div>` : ""}
+ ${q.transcript ? `<div class="listen"><button class="button primary" data-do="listen">${icon("volume")} ${q.work ? "播放英文" : "播放音檔"}</button><button data-do="slow">慢速 0.8×</button><button data-do="stop-listening"${listeningPlayback ? "" : " disabled"}>停止播放</button></div>` : ""}
  ${q.transcript && q.work && !answered ? `<details class="listen-transcript"><summary>以文字閱讀</summary><p class="lookup-zone" lang="en">${esc(q.transcript)}</p></details>` : ""}
  <h2 class="question lookup-zone" lang="en">${esc(q.prompt)}</h2>${q.word ? `<button class="say" data-do="say" data-value="${esc(q.word)}">${icon("volume")} 聽發音</button>` : ""}
  <div class="answers">${q.choices.map((c, i) => `<button class="answer lookup-zone ${answered ? (i === q.answer ? "right" : i === a.selected ? "wrong" : "") : chosen === i ? "chosen" : ""}" data-do="choice" data-value="${i}" aria-pressed="${chosen === i || a.selected === i}" ${answered ? "disabled" : ""}><span>${String.fromCharCode(65 + i)}</span>${esc(c)}</button>`).join("")}</div>
@@ -635,7 +645,7 @@ async function importBackup(file) {
   }
   Object.assign(state, restored);
   chosen = null;
-  stopSpeaking();
+  stopPlayback();
   render();
   toast("已還原學習資料");
 }
@@ -669,11 +679,18 @@ document.addEventListener("click", (e) => {
   if (action === "pick-backup") return $("#backup-file").click();
   if (action === "retry-bank") return loadBank();
   if (action === "say") return speak(value).catch((e) => toast(e.message));
+  if (action === "stop-listening") return stopPlayback();
   if (action === "listen" || action === "slow") {
-    if (q?.transcript)
-      speak(q.transcript, { id: q.work ? undefined : q.id, slow: action === "slow" }).catch((e) =>
-        toast(e.message),
-      );
+    if (!q?.transcript) return;
+    const playback = speak(q.transcript, { id: q.work ? undefined : q.id, slow: action === "slow" });
+    setListeningPlayback(playback);
+    playback
+      .catch((error) => {
+        if (listeningPlayback === playback) toast(error.message);
+      })
+      .finally(() => {
+        if (listeningPlayback === playback) setListeningPlayback(null);
+      });
     return;
   }
   if (action === "start") {
@@ -698,6 +715,7 @@ document.addEventListener("click", (e) => {
     return;
   }
   if (action === "submit" && q && chosen !== null) {
+    stopPlayback();
     grade(state, q, chosen, findQuestion(q.id).lesson.title);
     save();
     render();
@@ -705,7 +723,7 @@ document.addEventListener("click", (e) => {
     return;
   }
   if (action === "next") {
-    stopSpeaking();
+    stopPlayback();
     advance(state);
     chosen = null;
     save();
@@ -819,7 +837,7 @@ dialog.addEventListener("click", (e) => {
   }
 });
 window.addEventListener("hashchange", () => {
-  stopSpeaking();
+  stopPlayback();
   chosen = null;
   if (dialog.open) dialog.close();
   render();

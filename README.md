@@ -26,7 +26,7 @@
 
 GitHub Pages 從 `main` 發布。
 
-`vendor/micro-cues/` 的 UI、提示音與錄音模組取自 [micro-cues 0.1.0](https://github.com/ntustRay/micro-cues/tree/6d575eb84a3906937a28043d9d2769fafa519b00)。更新時從同一個版本複製 `ui.css`、`audio.js` 和 `recorder.js`。
+`vendor/micro-cues/` 的 UI、提示音與錄音模組取自 [micro-cues 0.1.1](https://github.com/ntustRay/micro-cues/tree/24b4de81a483c629cc0b56a197f0382aa5ed59de)。更新時從同一個版本複製 `ui.css`、`audio.js` 和 `recorder.js`。
 
 ## 教材
 

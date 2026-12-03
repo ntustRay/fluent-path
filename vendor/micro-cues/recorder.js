@@ -1,9 +1,33 @@
-// Capture and playback are local to this widget. Call the returned cleanup on unmount.
-export function mountRecorder(container, {
+// Generated from src/recorder.js. Run npm run build:recorder to update.
+
+// node_modules/camera-microphone-kit/index.js
+function isMediaCaptureSupported(devices = globalThis.navigator?.mediaDevices) {
+  return typeof devices?.getUserMedia === "function";
+}
+async function openMediaStream(constraints, devices = globalThis.navigator?.mediaDevices) {
+  if (typeof devices?.getUserMedia !== "function") {
+    throw new DOMException(
+      "Media capture requires a supported browser and a secure context (HTTPS or localhost).",
+      "NotSupportedError"
+    );
+  }
+  return devices.getUserMedia(constraints);
+}
+function openMicrophone(audio = true, devices) {
+  return openMediaStream({ audio, video: false }, devices);
+}
+function stopMediaStream(stream) {
+  for (const track of stream.getTracks()) {
+    track.stop();
+  }
+}
+
+// src/recorder.js
+function mountRecorder(container, {
   maxSeconds = 60,
   beforeRecord,
   beforePlayback,
-  onBusyChange,
+  onBusyChange
 } = {}) {
   if (!Number.isSafeInteger(maxSeconds) || maxSeconds < 1 || maxSeconds > 3600) {
     throw new RangeError("maxSeconds must be between 1 and 3600");
@@ -25,13 +49,12 @@ export function mountRecorder(container, {
   row.className = "mc-toolbar";
   row.append(button, clock, status);
   container.append(row, playback);
-
-  const supported = Boolean(view?.navigator.mediaDevices?.getUserMedia && view.MediaRecorder);
+  const devices = view?.navigator.mediaDevices ?? null;
+  const supported = isMediaCaptureSupported(devices) && Boolean(view.MediaRecorder);
   button.disabled = !supported;
   if (!supported) status.textContent = "此瀏覽器無法錄音，請使用支援麥克風的 HTTPS 頁面。";
   let current = null;
   let objectUrl = null;
-
   function clearPlayback() {
     playback.pause();
     playback.removeAttribute("src");
@@ -40,12 +63,10 @@ export function mountRecorder(container, {
     if (objectUrl) view.URL.revokeObjectURL(objectUrl);
     objectUrl = null;
   }
-
   function release(session) {
     view.clearInterval(session.timer);
-    for (const track of session.stream?.getTracks() ?? []) track.stop();
+    if (session.stream) stopMediaStream(session.stream);
   }
-
   function finish(session, message) {
     release(session);
     if (current !== session) return;
@@ -56,13 +77,11 @@ export function mountRecorder(container, {
     status.textContent = message;
     onBusyChange?.(false);
   }
-
   function stop(session) {
     if (current !== session || session.recorder?.state !== "recording") return;
     button.disabled = true;
     session.recorder.stop();
   }
-
   async function record() {
     if (current) return stop(current);
     if (!supported) return;
@@ -72,9 +91,14 @@ export function mountRecorder(container, {
     status.textContent = "等待麥克風權限…";
     playback.pause();
     try {
+      let updateClock = function() {
+        const remaining = Math.max(0, Math.ceil((deadline - view.performance.now()) / 1e3));
+        clock.textContent = "剩餘 " + remaining + " 秒";
+        if (!remaining) stop(session);
+      };
       beforeRecord?.();
       onBusyChange?.(true);
-      const stream = await view.navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await openMicrophone(true, devices);
       session.stream = stream;
       if (current !== session) return release(session);
       const recorder = new view.MediaRecorder(stream);
@@ -98,29 +122,20 @@ export function mountRecorder(container, {
         track.addEventListener("ended", () => stop(session), { once: true });
       });
       recorder.start();
-      const deadline = view.performance.now() + maxSeconds * 1000;
-      function updateClock() {
-        const remaining = Math.max(0, Math.ceil((deadline - view.performance.now()) / 1000));
-        clock.textContent = "剩餘 " + remaining + " 秒";
-        if (!remaining) stop(session);
-      }
+      const deadline = view.performance.now() + maxSeconds * 1e3;
       button.textContent = "停止錄音";
       button.disabled = false;
       status.textContent = "錄音中";
       updateClock();
       session.timer = view.setInterval(updateClock, 150);
     } catch (error) {
-      finish(session, error?.name === "NotAllowedError"
-        ? "麥克風權限尚未開啟，可以調整權限後重試。"
-        : "麥克風無法錄音，請確認裝置後重試。");
+      finish(session, error?.name === "NotAllowedError" ? "麥克風權限尚未開啟，可以調整權限後重試。" : "麥克風無法錄音，請確認裝置後重試。");
     }
   }
-
   function onPlay() {
     if (current) playback.pause();
     else beforePlayback?.();
   }
-
   function reset() {
     const session = current;
     if (session) {
@@ -129,7 +144,6 @@ export function mountRecorder(container, {
     }
     clearPlayback();
   }
-
   button.addEventListener("click", record);
   playback.addEventListener("play", onPlay);
   view?.addEventListener("pagehide", reset);
@@ -142,3 +156,6 @@ export function mountRecorder(container, {
     playback.remove();
   };
 }
+export {
+  mountRecorder
+};

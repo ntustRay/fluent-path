@@ -1,5 +1,7 @@
 import { lessons as foundationLessons } from "./data/lessons.js";
 import { workLessons, workTracks } from "./data/work.js";
+import { createCuePlayer } from "./vendor/micro-cues/audio.js";
+import { mountRecorder } from "./vendor/micro-cues/recorder.js";
 import { speak, stopSpeaking } from "./speech.js";
 import {
   readState,
@@ -21,6 +23,34 @@ const $ = (selector) => document.querySelector(selector);
 const main = $("#main");
 const dialog = $("#panel");
 const state = readState();
+const cuePlayer = createCuePlayer();
+let disposeRecording = null;
+
+function closeRecording() {
+  if (!disposeRecording) return;
+  disposeRecording();
+  disposeRecording = null;
+  stopSpeaking();
+}
+
+function shadowing(example) {
+  panel("例句跟讀", `<p lang="en">${esc(example)}</p>
+    <button class="mc-button button mc-focus" type="button" id="sample-play">播放例句</button>
+    <p class="muted">錄音只暫存在這個練習視窗。</p>
+    <div id="sample-recorder"></div>`);
+  const sample = $("#sample-play");
+  const recorder = $("#sample-recorder");
+  sample.onclick = () => {
+    recorder.querySelector("audio")?.pause();
+    speak(example).catch((error) => toast(error.message));
+  };
+  disposeRecording = mountRecorder(recorder, {
+    maxSeconds: 30,
+    beforeRecord: stopSpeaking,
+    beforePlayback: stopSpeaking,
+    onBusyChange: (busy) => { sample.disabled = busy; },
+  });
+}
 const lessons = [...workLessons, ...foundationLessons];
 const tracks = {
   ...workTracks,
@@ -222,10 +252,10 @@ function home() {
     <div class="hero-tag">${icon("flag")} ${doing ? "進行中的練習" : "今日練習"}</div>
     <h2 id="daily-title">${esc(title)}</h2><p>${esc(topic)}</p>
     ${doing
-      ? `<a href="#play" class="button gold">${icon("play")} 繼續練習</a>`
+      ? `<a href="#play" class="mc-button button gold mc-focus mc-press">${icon("play")} 繼續練習</a>`
       : done
-        ? `<a href="#${showReview ? "review" : "library"}" class="button gold">${showReview ? "複習到期錯題" : "看英文句型"}</a>`
-        : `<button class="button gold" data-do="daily">${icon("play")} ${plan.answers.length ? "繼續今日練習" : "開始今日練習"}</button>`}
+        ? `<a href="#${showReview ? "review" : "library"}" class="mc-button button gold mc-focus mc-press">${showReview ? "複習到期錯題" : "看英文句型"}</a>`
+        : `<button class="mc-button button gold mc-focus mc-press" data-do="daily">${icon("play")} ${plan.answers.length ? "繼續今日練習" : "開始今日練習"}</button>`}
   </div><div class="hero-art"><img class="pixel" src="./assets/hero-landscape.png" alt=""></div></section>
   <div class="dashboard work-dashboard">
     <section class="work-courses"><div class="section-head"><h2>工作主題</h2><a class="ext" href="#library">看句型教材</a></div>
@@ -269,17 +299,18 @@ function trackPage(key) {
 function phrases(unit) {
   return `<div class="phrase-list">${unit.phrases.map(([term, meaning, example]) =>
     `<div class="phrase-row"><div><b lang="en">${esc(term)}</b><p>${esc(meaning)}</p><p class="phrase-example" lang="en">${esc(example)}</p></div>
-      <button type="button" class="icon-btn" data-do="say" data-value="${esc(example)}" aria-label="${esc("朗讀例句 " + term)}">${icon("volume")}</button></div>`,
+      <div class="phrase-audio"><button type="button" class="mc-icon-button icon-btn" data-do="say" data-value="${esc(example)}" aria-label="${esc("朗讀例句 " + term)}">${icon("volume")}</button>
+      <button class="mc-button button mc-focus" type="button" data-do="shadow" data-value="${esc(example)}" aria-label="${esc("跟讀例句 " + term)}">跟讀</button></div></div>`,
   ).join("")}</div>`;
 }
 function intro(unit) {
   const vocabulary = unit.track === "vocabulary";
   return `<div class="inner ${tracks[unit.track].color}">${innerHead(unit.title, unit.summary, "#track/" + unit.track, tracks[unit.track].title)}
-    <div class="study-card"><div class="section-head"><h2>${icon("book")} ${unit.phrases ? "先看用法" : "闖關前先讀"}</h2><span>${esc(unit.level)}</span></div><p class="guide lookup-zone">${esc(unit.guide)}</p>
+    <div class="mc-panel study-card"><div class="section-head"><h2>${icon("book")} ${unit.phrases ? "先看用法" : "闖關前先讀"}</h2><span>${esc(unit.level)}</span></div><p class="guide lookup-zone">${esc(unit.guide)}</p>
       ${unit.phrases ? phrases(unit) : ""}
-      ${vocabulary ? `<div class="study-words">${unit.questions.map((q) => `<div><button class="text-btn" data-do="word" data-value="${esc(q.word)}">${esc(q.word)}</button><span>${esc(q.choices[q.answer])}</span><button class="icon-btn" data-do="say" data-value="${esc(q.word)}" aria-label="${esc(q.word)} 發音">${icon("volume")}</button></div>`).join("")}</div>` : ""}
+      ${vocabulary ? `<div class="study-words">${unit.questions.map((q) => `<div><button class="text-btn" data-do="word" data-value="${esc(q.word)}">${esc(q.word)}</button><span>${esc(q.choices[q.answer])}</span><button class="mc-icon-button icon-btn" data-do="say" data-value="${esc(q.word)}" aria-label="${esc(q.word)} 發音">${icon("volume")}</button></div>`).join("")}</div>` : ""}
       <p class="muted">共 ${unit.questions.length} 題，答對八成即可通關。每答對一題獲得 10 XP。</p>
-      <div class="actions unit-actions"><button class="button primary" data-do="start" data-value="${esc(unit.id)}">${icon("play")} 開始挑戰</button>${unit.writing ? `<a href="#writing/${esc(unit.id)}" class="button">${icon("edit")} 寫一句英文</a>` : ""}</div>
+      <div class="mc-toolbar actions unit-actions"><button class="mc-button button primary mc-focus mc-press" data-do="start" data-value="${esc(unit.id)}">${icon("play")} 開始挑戰</button>${unit.writing ? `<a href="#writing/${esc(unit.id)}" class="mc-button button">${icon("edit")} 寫一句英文</a>` : ""}</div>
     </div></div>`;
 }
 function writingPage(id) {
@@ -289,15 +320,15 @@ function writingPage(id) {
   const saved = state.notes["write:" + unit.id];
   const { prompt, example, checklist } = unit.writing;
   return `<div class="inner">${innerHead("寫一句英文", unit.title, "#lesson/" + unit.id, "回到教材")}
-    <section class="study-card">
+    <section class="mc-panel study-card">
       <form id="writing-form" data-lesson="${esc(unit.id)}">
         <label class="writing-prompt" for="writing-answer">${esc(prompt)}</label>
         <textarea id="writing-answer" rows="5" maxlength="8000" lang="en" required placeholder="Write your answer here…">${esc(saved?.body)}</textarea>
-        <div class="actions"><button class="button primary" type="submit">存成筆記</button><a class="ext" href="#notes">查看我的筆記</a></div>
+        <div class="mc-toolbar actions"><button class="mc-button button primary mc-focus mc-press" type="submit">存成筆記</button><a class="ext" href="#notes">查看我的筆記</a></div>
       </form>
       <details class="answer-example"><summary>看範例與自評提示</summary>
         <p class="lookup-zone" lang="en">${esc(example)}</p>
-        <button class="button" data-do="say" data-value="${esc(example)}">${icon("volume")} 朗讀範例</button>
+        <button class="mc-button button" data-do="say" data-value="${esc(example)}">${icon("volume")} 朗讀範例</button>
         <p>${esc(checklist)}</p>
       </details></section></div>`;
 }
@@ -309,10 +340,10 @@ function library() {
     </div>
     <p id="phrase-count" class="muted" role="status">${workLessons.flatMap((unit) => unit.phrases).length} 個句型</p>
     <div class="phrase-library">${workLessons.map((unit) =>
-      `<section class="study-card phrase-set ${tracks[unit.track].color}" data-track="${unit.track}">
+      `<section class="mc-panel study-card phrase-set ${tracks[unit.track].color}" data-track="${unit.track}">
         <div class="section-head"><h2>${esc(unit.title)}</h2><span>${esc(tracks[unit.track].title)}</span></div>
         ${phrases(unit)}
-        <div class="actions"><a class="ext" href="#lesson/${unit.id}">前往練習</a><a class="ext" href="#writing/${unit.id}">寫一句英文</a></div>
+        <div class="mc-toolbar actions"><a class="ext" href="#lesson/${unit.id}">前往練習</a><a class="ext" href="#writing/${unit.id}">寫一句英文</a></div>
       </section>`).join("")}</div></div>`;
 }
 function filterPhrases() {
@@ -336,21 +367,23 @@ function filterPhrases() {
 function settings() {
   const days = Object.entries(state.days).filter(([, day]) => day.answers > 0).sort(([a], [b]) => b.localeCompare(a));
   return `<div class="inner settings">${innerHead("學習設定", "調整每日練習，並查看或帶走目前瀏覽器的學習資料。")}
-    <section class="study-card"><h2>每日練習主題</h2>
+    <section class="mc-panel study-card"><h2>每日練習主題</h2>
       <label for="focus-track">優先練習</label>
       <select id="focus-track">${Object.entries(focusOptions).map(([id, label]) => `<option value="${id}" ${state.prefs.focus === id ? "selected" : ""}>${esc(label)}</option>`).join("")}</select>
       <p class="muted">每天最多先排兩題到期的工作英文錯題，其餘依主題挑選。已開始的每日練習會保留。</p>
     </section>
-    <section class="study-card"><h2>每日提醒</h2>
+    <section class="mc-panel study-card"><h2>練習音效</h2>
+      <label><input type="checkbox" id="completion-sound" ${state.prefs.completionSound ? "checked" : ""}> 每日練習完成時播放提示音</label></section>
+    <section class="mc-panel study-card"><h2>每日提醒</h2>
       <label for="reminder-time">開始時間（台灣時間）</label>
       <input id="reminder-time" type="time" required value="${esc(state.prefs.reminderTime)}">
       <p class="muted">下載後匯入行事曆，再確認活動已開啟通知。使用 Google 日曆時，請先在電腦匯入。</p>
-      <button type="button" class="button primary" data-do="calendar">${icon("bell")} 下載每日提醒 .ics</button>
+      <button type="button" class="mc-button button primary mc-focus mc-press" data-do="calendar">${icon("bell")} 下載每日提醒 .ics</button>
     </section>
-    <section class="study-card"><h2>學習紀錄與備份</h2>
+    <section class="mc-panel study-card"><h2>學習紀錄與備份</h2>
       <p class="muted">題目進度、錯題、筆記和設定存在目前的瀏覽器。換裝置時可用 JSON 備份還原。</p>
       ${days.length ? `<table class="study-history"><caption>最近 ${Math.min(days.length, 7)} 個練習日</caption><thead><tr><th scope="col">日期</th><th scope="col">作答</th><th scope="col">答對</th></tr></thead><tbody>${days.slice(0, 7).map(([date, d]) => `<tr><th scope="row">${esc(date)}</th><td>${fmt(d.answers)}</td><td>${fmt(d.correct)}</td></tr>`).join("")}</tbody></table>` : '<p class="muted">開始作答後，這裡會顯示練習日期和題數。</p>'}
-      <div class="actions"><button class="button" data-do="export-backup">匯出學習資料</button><button class="button" data-do="pick-backup">匯入備份</button><input type="file" id="backup-file" accept=".json,application/json" hidden></div>
+      <div class="mc-toolbar actions"><button class="mc-button button" data-do="export-backup">匯出學習資料</button><button class="mc-button button" data-do="pick-backup">匯入備份</button><input type="file" id="backup-file" accept=".json,application/json" hidden></div>
     </section></div>`;
 }
 function roundBack(active) {
@@ -366,14 +399,14 @@ function resultPage(active) {
     ${active.track === "daily" ? "" : `<p>${esc(active.title)}</p>`}
     <div class="result-score">${active.score} <small>/ ${active.ids.length} 題</small></div>
     <b>本次獲得 ${active.score * 10} XP</b>
-    <div class="actions"><a class="button primary" href="${href}">回到${esc(label)}</a>
-      ${writingUnit ? `<a class="button" href="#writing/${writingUnit.id}">${icon("edit")} 寫一句英文</a>` : Object.keys(state.mistakes).length && active.track !== "review" ? '<a class="button" href="#review">複習錯題</a>' : ""}
+    <div class="mc-toolbar actions"><a class="mc-button button primary mc-focus mc-press" href="${href}">回到${esc(label)}</a>
+      ${writingUnit ? `<a class="mc-button button" href="#writing/${writingUnit.id}">${icon("edit")} 寫一句英文</a>` : Object.keys(state.mistakes).length && active.track !== "review" ? '<a class="mc-button button" href="#review">複習錯題</a>' : ""}
     </div></div></div>`;
 }
 function quiz() {
   const a = state.active;
   if (!a)
-    return `<div class="inner">${innerHead("選擇一個關卡", "從學習地圖選擇想練習的主題。")}<a class="button primary" href="#map">前往地圖</a></div>`;
+    return `<div class="inner">${innerHead("選擇一個關卡", "從學習地圖選擇想練習的主題。")}<a class="mc-button button primary mc-focus mc-press" href="#map">前往地圖</a></div>`;
   if (a.finished) return resultPage(a);
   const found = findQuestion(a.ids[a.index]);
   if (!found)
@@ -384,12 +417,12 @@ function quiz() {
   const [backHref, backText] = roundBack(a);
   return `<div class="inner quiz">${innerHead(a.title, "", backHref, backText)}
  <div class="quiz-progress"><span>第 ${a.index + 1} / ${a.ids.length} 題</span><b>${a.score * 10} XP</b></div>${progress(a.index + (answered ? 1 : 0), a.ids.length)}
- <section class="study-card"><div class="question-meta"><span>${esc(tracks[found.lesson.track].type)}挑戰</span><button data-do="question-note">${icon("edit")} 筆記</button></div>
- ${q.transcript ? `<div class="listen"><button class="button primary" data-do="listen">${icon("volume")} ${q.work ? "播放英文" : "播放音檔"}</button><button data-do="slow">慢速 0.8×</button></div>` : ""}
+ <section class="mc-panel study-card"><div class="question-meta"><span>${esc(tracks[found.lesson.track].type)}挑戰</span><button data-do="question-note">${icon("edit")} 筆記</button></div>
+ ${q.transcript ? `<div class="listen"><button class="mc-button button primary mc-focus mc-press" data-do="listen">${icon("volume")} ${q.work ? "播放英文" : "播放音檔"}</button><button data-do="slow">慢速 0.8×</button></div>` : ""}
  ${q.transcript && q.work && !answered ? `<details class="listen-transcript"><summary>以文字閱讀</summary><p class="lookup-zone" lang="en">${esc(q.transcript)}</p></details>` : ""}
  <h2 class="question lookup-zone" lang="en">${esc(q.prompt)}</h2>${q.word ? `<button class="say" data-do="say" data-value="${esc(q.word)}">${icon("volume")} 聽發音</button>` : ""}
  <div class="answers">${q.choices.map((c, i) => `<button class="answer lookup-zone ${answered ? (i === q.answer ? "right" : i === a.selected ? "wrong" : "") : chosen === i ? "chosen" : ""}" data-do="choice" data-value="${i}" aria-pressed="${chosen === i || a.selected === i}" ${answered ? "disabled" : ""}><span>${String.fromCharCode(65 + i)}</span>${esc(c)}</button>`).join("")}</div>
- ${answered ? `<div class="feedback ${good ? "good" : "bad"}" role="status"><b>${good ? "答對了！ +10 XP" : "已加入錯題回顧"}</b><p class="lookup-zone">${esc(q.explanation)}</p>${q.transcript ? `<details><summary>查看聽力逐字稿</summary><p class="lookup-zone" lang="en">${esc(q.transcript)}</p></details>` : ""}</div><button class="button primary" data-do="next">${a.index + 1 === a.ids.length ? "查看結果" : "下一題"}</button>` : `<button class="button primary" data-do="submit" ${chosen === null ? "disabled" : ""}>確認答案</button>`}</section>
+ ${answered ? `<div class="feedback ${good ? "good" : "bad"}" role="status"><b>${good ? "答對了！ +10 XP" : "已加入錯題回顧"}</b><p class="lookup-zone">${esc(q.explanation)}</p>${q.transcript ? `<details><summary>查看聽力逐字稿</summary><p class="lookup-zone" lang="en">${esc(q.transcript)}</p></details>` : ""}</div><button class="mc-button button primary mc-focus mc-press" data-do="next">${a.index + 1 === a.ids.length ? "查看結果" : "下一題"}</button>` : `<button class="mc-button button primary mc-focus mc-press" data-do="submit" ${chosen === null ? "disabled" : ""}>確認答案</button>`}</section>
  <p class="tip">${icon("search")} 反白英文單字即可查字典，也可以用頁首的放大鏡查詢。</p></div>`;
 }
 function review() {
@@ -399,21 +432,21 @@ function review() {
     .filter((entry) => entry.found);
   const ready = rows.filter(({ m }) => !m.due || m.due <= today).length;
   return `<div class="inner">${innerHead("錯題回顧", "工作英文錯題在隔天安排複習，到期答對後再間隔 3 天與 7 天。")}
-    ${rows.length ? `<div class="track-tools"><b>${ready} 題到期 · ${rows.length - ready} 題已排程</b>${ready ? `<button class="button primary" data-do="review">${icon("play")} 複習 ${Math.min(ready, 5)} 題</button>` : ""}</div>
+    ${rows.length ? `<div class="track-tools"><b>${ready} 題到期 · ${rows.length - ready} 題已排程</b>${ready ? `<button class="mc-button button primary mc-focus mc-press" data-do="review">${icon("play")} 複習 ${Math.min(ready, 5)} 題</button>` : ""}</div>
       <div class="review-list">${rows.map(({ id, m, found }) => {
         const { q, lesson: unit } = found;
         const status = !m.due || m.due <= today ? "可複習" : m.due + " 到期";
         return `<article><small>${esc(unit.title)} · 答錯 ${m.count} 次 · ${esc(status)}</small><h3 class="lookup-zone" lang="en">${esc(q.prompt)}</h3>
           <details class="review-answer"><summary>看上次錯答與解析</summary><p>上次錯答 <strong>${esc(q.choices[m.choice] || "未記錄")}</strong></p><p>正確答案 <strong>${esc(q.choices[q.answer])}</strong></p><p>${esc(q.explanation)}</p></details>
           <button data-do="single" data-value="${esc(id)}">重練這題</button></article>`;
-      }).join("")}</div>` : `<div class="empty">${icon("check")}<h2>目前沒有待複習的題目</h2><a href="#map" class="button primary">前往練習</a></div>`}
+      }).join("")}</div>` : `<div class="empty">${icon("check")}<h2>目前沒有待複習的題目</h2><a href="#map" class="mc-button button primary mc-focus mc-press">前往練習</a></div>`}
     </div>`;
 }
 function notebook() {
   const rows = Object.entries(state.notes).sort(
     (a, b) => b[1].date - a[1].date,
   );
-  return `<div class="inner">${innerHead("我的筆記", "收下查過的單字，也可以記下文法規則或自己的例句。")}<div class="track-tools"><b>${rows.length} 則筆記</b><button class="button primary" data-do="new-note">${icon("edit")} 新增筆記</button></div>${rows.length ? `<div class="review-list">${rows.map(([key, n]) => `<article><h3>${esc(n.title)}</h3><p class="lookup-zone">${esc(n.body)}</p><button data-do="edit-note" data-value="${esc(key)}">編輯筆記</button></article>`).join("")}</div>` : `<div class="empty">${icon("notes")}<h2>寫下第一則學習筆記</h2><p>查字後可直接收藏詞義，在題目右上角也可以記筆記。</p></div>`}</div>`;
+  return `<div class="inner">${innerHead("我的筆記", "收下查過的單字，也可以記下文法規則或自己的例句。")}<div class="track-tools"><b>${rows.length} 則筆記</b><button class="mc-button button primary mc-focus mc-press" data-do="new-note">${icon("edit")} 新增筆記</button></div>${rows.length ? `<div class="review-list">${rows.map(([key, n]) => `<article><h3>${esc(n.title)}</h3><p class="lookup-zone">${esc(n.body)}</p><button data-do="edit-note" data-value="${esc(key)}">編輯筆記</button></article>`).join("")}</div>` : `<div class="empty">${icon("notes")}<h2>寫下第一則學習筆記</h2><p>查字後可直接收藏詞義，在題目右上角也可以記筆記。</p></div>`}</div>`;
 }
 function render() {
   const [view, part] = route().split("/");
@@ -465,8 +498,9 @@ function start(track, title, lessonId, ids, plan = null) {
   go("play");
 }
 function panel(title, body) {
+  closeRecording();
   $("#panel-body").innerHTML =
-    `<div class="panel-head"><h2 id="panel-title">${esc(title)}</h2><button class="icon-btn" data-do="close" aria-label="關閉">${icon("close")}</button></div>${body}<p id="panel-notice" role="status"></p>`;
+    `<div class="panel-head"><h2 id="panel-title">${esc(title)}</h2><button class="mc-icon-button icon-btn" data-do="close" aria-label="關閉">${icon("close")}</button></div>${body}<p id="panel-notice" role="status"></p>`;
   if (!dialog.open) dialog.showModal();
 }
 const basicGlosses = {
@@ -546,7 +580,7 @@ function dictionary(word = "") {
     old = state.notes[noteKey];
   panel(
     "隨選字典",
-    `<form id="dictionary-form"><label for="dictionary-input">查詢英文單字</label><div class="form-row"><input type="search" id="dictionary-input" name="term" required maxlength="80" value="${esc(searched)}" placeholder="輸入英文，例如 station"><button class="button primary">查詢</button></div></form>${searched ? `<div class="dict-word"><h3 lang="en">${esc(searched)}</h3><button class="icon-btn" data-do="say" data-value="${esc(searched)}" aria-label="播放單字發音">${icon("volume")}</button></div><p id="definition">${esc(meaning || "正在查詢線上英英字典…")}</p><a class="ext" href="https://dictionary.cambridge.org/dictionary/english-chinese-traditional/${encodeURIComponent(searched)}" target="_blank" rel="noopener">查看 Cambridge 英漢詞典 ↗</a>${wordIndex.has(searched) ? `<p><a class="ext" href="#lesson/vocab-${Math.floor(wordIndex.get(searched) / 5)}" data-do="close">前往這個單字的練習關卡</a></p>` : ""}<form id="word-note"><label for="word-body">我的單字筆記</label><textarea id="word-body" rows="3" maxlength="8000" placeholder="寫下例句或要記住的地方">${esc(old?.body ?? meaning)}</textarea><button class="button primary">${icon("notes")} ${old ? "更新筆記" : "存到我的筆記"}</button></form>` : ""}`,
+    `<form id="dictionary-form"><label for="dictionary-input">查詢英文單字</label><div class="form-row"><input type="search" id="dictionary-input" name="term" required maxlength="80" value="${esc(searched)}" placeholder="輸入英文，例如 station"><button class="mc-button button primary mc-focus mc-press">查詢</button></div></form>${searched ? `<div class="dict-word"><h3 lang="en">${esc(searched)}</h3><button class="mc-icon-button icon-btn" data-do="say" data-value="${esc(searched)}" aria-label="播放單字發音">${icon("volume")}</button></div><p id="definition">${esc(meaning || "正在查詢線上英英字典…")}</p><a class="ext" href="https://dictionary.cambridge.org/dictionary/english-chinese-traditional/${encodeURIComponent(searched)}" target="_blank" rel="noopener">查看 Cambridge 英漢詞典 ↗</a>${wordIndex.has(searched) ? `<p><a class="ext" href="#lesson/vocab-${Math.floor(wordIndex.get(searched) / 5)}" data-do="close">前往這個單字的練習關卡</a></p>` : ""}<form id="word-note"><label for="word-body">我的單字筆記</label><textarea id="word-body" rows="3" maxlength="8000" placeholder="寫下例句或要記住的地方">${esc(old?.body ?? meaning)}</textarea><button class="mc-button button primary mc-focus mc-press">${icon("notes")} ${old ? "更新筆記" : "存到我的筆記"}</button></form>` : ""}`,
   );
   if (searched && !meaning) {
     fetch(
@@ -595,7 +629,7 @@ function noteEditor(key, title = "", body = "") {
   const old = state.notes[key];
   panel(
     old ? "編輯筆記" : "新增學習筆記",
-    `<form id="note-form"><label for="note-title">標題</label><input id="note-title" required maxlength="180" value="${esc(old?.title ?? title)}"><label for="note-body">內容</label><textarea rows="5" id="note-body" required maxlength="8000" placeholder="試著寫下自己的例句…">${esc(old?.body ?? body)}</textarea><div class="actions"><button class="button primary">儲存筆記</button>${old ? '<button type="button" data-do="delete-note">刪除</button>' : ""}</div></form>`,
+    `<form id="note-form"><label for="note-title">標題</label><input id="note-title" required maxlength="180" value="${esc(old?.title ?? title)}"><label for="note-body">內容</label><textarea rows="5" id="note-body" required maxlength="8000" placeholder="試著寫下自己的例句…">${esc(old?.body ?? body)}</textarea><div class="mc-toolbar actions"><button class="mc-button button primary mc-focus mc-press">儲存筆記</button>${old ? '<button type="button" data-do="delete-note">刪除</button>' : ""}</div></form>`,
   );
   $("#note-form").onsubmit = (e) => {
     e.preventDefault();
@@ -668,6 +702,7 @@ document.addEventListener("click", (e) => {
   }
   if (action === "pick-backup") return $("#backup-file").click();
   if (action === "retry-bank") return loadBank();
+  if (action === "shadow") return shadowing(value);
   if (action === "say") return speak(value).catch((e) => toast(e.message));
   if (action === "listen" || action === "slow") {
     if (q?.transcript)
@@ -706,7 +741,14 @@ document.addEventListener("click", (e) => {
   }
   if (action === "next") {
     stopSpeaking();
+    const finishesDaily = a?.track === "daily" && !a.finished && a.selected !== null && a.index + 1 === a.ids.length;
+    const ready = finishesDaily && state.prefs.completionSound ? cuePlayer.unlock() : null;
     advance(state);
+    if (ready && a.finished) {
+      void ready.then((unlocked) => {
+        if (unlocked && state.prefs.completionSound) cuePlayer.play("complete");
+      });
+    }
     chosen = null;
     save();
     render();
@@ -735,6 +777,10 @@ document.addEventListener("click", (e) => {
 });
 main.addEventListener("change", (event) => {
   const field = event.target;
+  if (field.id === "completion-sound") {
+    state.prefs.completionSound = field.checked;
+    save();
+  }
   if (field.id === "batch-page") {
     batchPage = Number(field.value);
     render();
@@ -803,6 +849,7 @@ document.addEventListener("pointerup", () => {
   selectionTimer = setTimeout(selectedLookup, 120);
 });
 dialog.addEventListener("close", () => {
+  if (!dialog.open) closeRecording();
   dictionaryEpoch++;
   lastSelection = "";
 });
@@ -818,6 +865,7 @@ dialog.addEventListener("click", (e) => {
       dialog.close();
   }
 });
+window.addEventListener("pagehide", stopSpeaking);
 window.addEventListener("hashchange", () => {
   stopSpeaking();
   chosen = null;

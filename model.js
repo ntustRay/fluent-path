@@ -24,7 +24,7 @@ const emptyState = () => ({
   notes: {},
   workSeen: {},
   dailyPlan: null,
-  prefs: { focus: "mixed", reminderTime: "08:30" },
+  prefs: { focus: "mixed", reminderTime: "08:30", completionSound: false },
   active: null,
 });
 const isMap = (value) =>
@@ -75,6 +75,7 @@ function normalizeState(saved) {
   state.workSeen = mapOf(saved.workSeen, (value, id) =>
     workIds.has(id) && count(value) ? value : undefined,
   );
+  state.prefs.completionSound = saved.prefs?.completionSound === true;
   if (trackKeys.includes(saved.prefs?.focus)) state.prefs.focus = saved.prefs.focus;
   if (validReminderTime(saved.prefs?.reminderTime)) state.prefs.reminderTime = saved.prefs.reminderTime;
   const plan = saved.dailyPlan;

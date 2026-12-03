@@ -311,9 +311,6 @@ p {
   object-position: center;
 }
 .button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   gap: 9px;
   font-weight: 800;
   line-height: 1.3;
@@ -1338,3 +1335,9 @@ main:focus {
     scroll-behavior: auto !important;
   }
 }
+
+#sample-recorder audio { max-width: 100%; }
+#completion-sound { width: auto; }
+
+.phrase-audio { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: .3rem; }
+@media (max-width: 480px) { .phrase-audio { max-width: 5rem; } }

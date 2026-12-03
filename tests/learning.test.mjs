@@ -188,6 +188,8 @@ test("backups round-trip existing notes and reject unrelated or malformed files"
   state.notes["write:business-standup"] = { title: "寫作練習", body: "I’m waiting on the dataset.", date: 2 };
   state.cleared["grammar-habits"] = true;
   state.prefs = { focus: "ai", reminderTime: "17:45" };
+  assert.equal(restoreBackup(backupText(state)).prefs.completionSound, false);
+  state.prefs.completionSound = true;
   assert.deepEqual(restoreBackup(backupText(state)), state);
   assert.throws(() => restoreBackup("{}"), /FluentPath/);
   assert.throws(() => restoreBackup("not JSON"), /JSON/);

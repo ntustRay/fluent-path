@@ -1,0 +1,15 @@
+{
+  "publishWorkflow": true,
+  "annotations": [
+    {
+      "from": ".",
+      "to": "data",
+      "kind": "curriculum",
+      "label": "介面載入工作英文單元與主題",
+      "evidence": {
+        "path": "app.js",
+        "fragment": "import { workLessons, workTracks } from \"./data/work.js\""
+      }
+    }
+  ]
+}

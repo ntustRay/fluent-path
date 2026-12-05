@@ -1,0 +1,100 @@
+{
+  "schema": "repotrail/workflow-v1",
+  "snapshotId": "58e78a0c821ddafec36434803d4b9a88ed73eae9870f4d3d4d385998cceccb04",
+  "partial": false,
+  "totals": {
+    "modules": 3,
+    "connections": 6,
+    "annotations": 1
+  },
+  "modules": [
+    {
+      "id": ".",
+      "label": "根目錄"
+    },
+    {
+      "id": "data",
+      "label": "data"
+    },
+    {
+      "id": "tests",
+      "label": "tests"
+    }
+  ],
+  "connections": [
+    {
+      "from": "tests",
+      "to": ".",
+      "kind": "calls",
+      "count": 40,
+      "evidence": {
+        "path": "tests/learning.test.mjs",
+        "line": 41
+      }
+    },
+    {
+      "from": "tests",
+      "to": ".",
+      "kind": "imports",
+      "count": 10,
+      "evidence": {
+        "path": "tests/learning.test.mjs",
+        "line": 6
+      }
+    },
+    {
+      "from": ".",
+      "to": "data",
+      "kind": "imports",
+      "count": 8,
+      "evidence": {
+        "path": "app.js",
+        "line": 1
+      }
+    },
+    {
+      "from": "tests",
+      "to": "data",
+      "kind": "imports",
+      "count": 5,
+      "evidence": {
+        "path": "tests/learning.test.mjs",
+        "line": 4
+      }
+    },
+    {
+      "from": ".",
+      "to": "data",
+      "kind": "calls",
+      "count": 3,
+      "evidence": {
+        "path": "app.js",
+        "line": 341
+      }
+    },
+    {
+      "from": "tests",
+      "to": "data",
+      "kind": "calls",
+      "count": 2,
+      "evidence": {
+        "path": "tests/learning.test.mjs",
+        "line": 96
+      }
+    }
+  ],
+  "annotations": [
+    {
+      "from": ".",
+      "to": "data",
+      "label": "介面載入工作英文單元與主題",
+      "kind": "curriculum",
+      "state": "current",
+      "reason": "verified",
+      "evidence": {
+        "path": "app.js",
+        "line": 2
+      }
+    }
+  ]
+}

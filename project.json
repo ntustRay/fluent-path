@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "kind": "web-app",
+  "entrypoints": [
+    {
+      "path": "app.js",
+      "purpose": "啟動學習頁面、接收作答及匯入備份"
+    },
+    {
+      "path": "model.js",
+      "purpose": "挑選每日練習、更新錯題排程與儲存進度"
+    },
+    {
+      "path": "data/work.js",
+      "purpose": "工作英文的單元、題目及穩定 ID"
+    },
+    {
+      "path": "speech.js",
+      "purpose": "處理本機錄音檔與裝置語音的播放"
+    },
+    {
+      "path": "agents/architecture/README.md",
+      "purpose": "專案架構、主要流程與修改入口"
+    }
+  ],
+  "commands": {
+    "test": "npm test"
+  }
+}

@@ -1,3 +1,31 @@
+import { clips } from "./data/speech-map.js";
+
+const voiceFiles = new Map();
+async function bundled(text, slow, session) {
+  const [part, offset, size] = clips[text];
+  if (!voiceFiles.has(part)) {
+    if (voiceFiles.size >= 4) voiceFiles.delete(voiceFiles.keys().next().value);
+    const file = fetch(new URL("./audio/voices-" + part + ".bin", import.meta.url))
+      .then((r) => {
+        if (!r.ok) throw Error("Missing audio");
+        return r.blob();
+      })
+      .catch((error) => {
+        voiceFiles.delete(part);
+        throw error;
+      });
+    voiceFiles.set(part, file);
+  }
+  const data = await voiceFiles.get(part);
+  if (session.stopped) return;
+  if (data.size < offset + size) throw Error("Incomplete audio");
+  const url = URL.createObjectURL(data.slice(offset, offset + size, "audio/mpeg"));
+  try {
+    await playRecording(url, slow, session);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 let activePlayback = null;
 
 export function stopSpeaking() {
@@ -30,9 +58,10 @@ function playDeviceVoice(text, slow, session) {
   const synth = globalThis.speechSynthesis;
   const line = new SpeechSynthesisUtterance(text);
   const english = synth.getVoices().filter((voice) => /^en(?:[-_]|$)/i.test(voice.lang));
-  const voice = english.find((entry) => entry.localService && entry.lang === "en-US")
-    ?? english.find((entry) => entry.localService)
-    ?? english[0];
+  const voice =
+    english.find((entry) => entry.localService && entry.lang === "en-US") ??
+    english.find((entry) => entry.localService) ??
+    english[0];
   if (voice) line.voice = voice;
   line.lang = voice?.lang ?? "en-US";
   line.rate = slow ? 0.8 : 1;
@@ -86,6 +115,15 @@ export async function speak(text, { id, slow = false } = {}) {
         if (error.name === "NotAllowedError") {
           throw new Error("瀏覽器未允許播放，請再按一次播放鍵。");
         }
+      }
+    }
+    if (Object.hasOwn(clips, content)) {
+      try {
+        await bundled(content, slow, session);
+        return;
+      } catch (error) {
+        if (session.stopped) return;
+        if (!globalThis.speechSynthesis) throw error;
       }
     }
     await playDeviceVoice(content, slow, session);

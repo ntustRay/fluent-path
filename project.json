@@ -7,6 +7,26 @@
       "purpose": "啟動學習頁面、接收作答及匯入備份"
     },
     {
+      "path": "studio.js",
+      "purpose": "學習路線、導覽與複習"
+    },
+    {
+      "path": "world.js",
+      "purpose": "場景互動和物品能力"
+    },
+    {
+      "path": "stories.js",
+      "purpose": "主題情境與回答"
+    },
+    {
+      "path": "learning.js",
+      "purpose": "程度、物品與複習紀錄"
+    },
+    {
+      "path": "diagnosis.js",
+      "purpose": "適性程度診斷"
+    },
+    {
       "path": "model.js",
       "purpose": "挑選每日練習、更新錯題排程與儲存進度"
     },

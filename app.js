@@ -1,3 +1,5 @@
+import { createStudio, studyViews } from "./studio.js";
+import { addVoiceFeedback } from "./coach.js";
 import { lessons as foundationLessons } from "./data/lessons.js";
 import { workLessons, workTracks } from "./data/work.js";
 import { createCuePlayer } from "./vendor/micro-cues/audio.js";
@@ -25,6 +27,7 @@ const dialog = $("#panel");
 const state = readState();
 const cuePlayer = createCuePlayer();
 let disposeRecording = null;
+let syncingStorage = false;
 
 function closeRecording() {
   if (!disposeRecording) return;
@@ -44,12 +47,14 @@ function shadowing(example) {
     recorder.querySelector("audio")?.pause();
     speak(example).catch((error) => toast(error.message));
   };
-  disposeRecording = mountRecorder(recorder, {
+  const removeAI = addVoiceFeedback(recorder, example);
+  const unmount = mountRecorder(recorder, {
     maxSeconds: 30,
     beforeRecord: stopSpeaking,
     beforePlayback: stopSpeaking,
     onBusyChange: (busy) => { sample.disabled = busy; },
   });
+  disposeRecording = () => { removeAI(); unmount(); };
 }
 const lessons = [...workLessons, ...foundationLessons];
 const tracks = {
@@ -133,7 +138,9 @@ let chosen = null,
   currentNote = null,
   lastSelection = "",
   noticeTimer;
-const routes = { map: "練習", review: "錯題", library: "教材", notes: "筆記" };
+const routes = { map:["首頁","Home"],places:["環境","Places"],topics:["主題","Topics"],practice:["加練","Practice"],review:["複習","Review"],progress:["進度","Progress"] };
+const studio=createStudio({state,main,save,go,render,toast,note:noteEditor});
+const navIcons={map:"map",places:"pin",topics:"book",practice:"play",review:"review",progress:"target"};
 const focusOptions = { mixed: "三類輪練", ...Object.fromEntries(Object.entries(workTracks).map(([id, track]) => [id, track.title])) };
 let renderedDay;
 const route = () => location.hash.slice(1) || "map";
@@ -149,6 +156,7 @@ function toast(message) {
   noticeTimer = setTimeout(() => n.classList.remove("show"), 3400);
 }
 function save() {
+  if (syncingStorage) return true;
   try {
     persist(state);
     return true;
@@ -168,11 +176,14 @@ function progress(value, max) {
 }
 function header() {
   const view = route().split("/")[0],
-    nav = routes[view] ? view : view === "settings" ? "" : "map";
+    nav = Object.hasOwn(routes, view) ? view : ({ world:"places",photos:"places",course:"topics",coach:"topics",level:"progress",settings:"progress",notes:"review" })[view] ?? "practice";
+  document.documentElement.lang=state.path.english?"en":"zh-Hant";
+  document.querySelector(".footer-actions a").textContent=studio.t("學習設定","Settings");
+  document.querySelector(".footer-actions button").textContent=studio.t("教材來源","Sources");
   $("#nav").innerHTML = Object.entries(routes)
     .map(
       ([id, name]) =>
-        `<a href="#${id}" ${id === nav ? 'aria-current="page"' : ""}>${icon(id === "library" ? "book" : id)}<span>${name}</span></a>`,
+        `<a href="#${id}" ${id === nav ? 'aria-current="page"' : ""}>${icon(navIcons[id])}<span>${studio.t(...name)}</span></a>`,
     )
     .join("");
   $("#player").innerHTML =
@@ -232,7 +243,7 @@ function courseCard(key) {
     <h3>${esc(track.title)}</h3><p>${esc(track.desc)}</p>
     <div class="course-status"><span>${key === "vocabulary" ? fmt(words.length) + " 個單字" : "通過 " + done + " / " + total + " 關"}</span>${key === "vocabulary" ? `<b>${total ? Math.round(done / total * 100) : 0}%</b>` : ""}</div>${progress(done, total || 1)}</a>`;
 }
-function home() {
+function practice() {
   const date = new Date();
   const plan = dailyPractice(state, date);
   const doing = state.active && !state.active.finished ? state.active : null;
@@ -275,12 +286,12 @@ function home() {
     </section>
   </div>`;
 }
-function innerHead(title, desc, back = "#map", backText = "練習首頁") {
+function innerHead(title, desc, back = "#practice", backText = "練習首頁") {
   return `<a class="back" href="${esc(back)}">‹ ${esc(backText)}</a><h1>${esc(title)}</h1>${desc ? `<p class="sub">${esc(desc)}</p>` : ""}`;
 }
 function trackPage(key) {
   const t = tracks[key];
-  if (!t) return home();
+  if (!t) return practice();
   const isWord = key === "vocabulary",
     total = units(key),
     size = 20;
@@ -387,7 +398,7 @@ function settings() {
     </section></div>`;
 }
 function roundBack(active) {
-  if (active.track === "daily") return ["#map", "今日練習"];
+  if (active.track === "daily") return ["#practice", "今日練習"];
   if (active.track === "review") return ["#review", "錯題回顧"];
   return ["#track/" + active.track, tracks[active.track].title];
 }
@@ -439,7 +450,7 @@ function review() {
         return `<article><small>${esc(unit.title)} · 答錯 ${m.count} 次 · ${esc(status)}</small><h3 class="lookup-zone" lang="en">${esc(q.prompt)}</h3>
           <details class="review-answer"><summary>看上次錯答與解析</summary><p>上次錯答 <strong>${esc(q.choices[m.choice] || "未記錄")}</strong></p><p>正確答案 <strong>${esc(q.choices[q.answer])}</strong></p><p>${esc(q.explanation)}</p></details>
           <button data-do="single" data-value="${esc(id)}">重練這題</button></article>`;
-      }).join("")}</div>` : `<div class="empty">${icon("check")}<h2>目前沒有待複習的題目</h2><a href="#map" class="mc-button button primary mc-focus mc-press">前往練習</a></div>`}
+      }).join("")}</div>` : `<div class="empty">${icon("check")}<h2>目前沒有待複習的題目</h2><a href="#practice" class="mc-button button primary mc-focus mc-press">前往練習</a></div>`}
     </div>`;
 }
 function notebook() {
@@ -453,17 +464,19 @@ function render() {
   header();
   const unit = view === "lesson" && findLesson(part || "");
   const pages = {
-    map: home,
+    practice: () => '<div class="fp-actions fp-shortcuts"><a href="#library">'+studio.t("句型教材","Phrases")+'</a><a href="#toeic">'+studio.t("多益路線","TOEIC")+'</a><a href="#notes">'+studio.t("筆記","Notes")+'</a><a href="#coach">'+studio.t("AI 陪練","AI coach")+'</a></div>'+practice(),
     track: () => trackPage(part),
     lesson: () => unit ? intro(unit) : `<div class="inner">${innerHead("找不到關卡", "請回到練習首頁選擇關卡。")}</div>`,
     play: quiz,
-    review,
+    review: () => studio.review() + review(),
     notes: notebook,
     library,
     writing: () => writingPage(part),
     settings,
   };
-  main.innerHTML = (Object.hasOwn(pages, view) ? pages[view] : home)();
+  const isStudio = studyViews.includes(view) || !Object.hasOwn(pages, view);
+  main.classList.toggle("fp-studio",isStudio);
+  main.innerHTML = isStudio ? studio.page(route().split("/")) : pages[view]();
   renderedDay = dayKey();
   document.title = (main.querySelector("h1")?.textContent || "英文練習") + "｜FluentPath";
 }
@@ -668,6 +681,7 @@ async function importBackup(file) {
     return toast("瀏覽器無法儲存備份，請檢查儲存空間後重試。");
   }
   Object.assign(state, restored);
+  studio.reset();
   chosen = null;
   stopSpeaking();
   render();
@@ -686,7 +700,7 @@ document.addEventListener("click", (e) => {
   if (action === "sources")
     return panel(
       "教材與資料來源",
-      '<p>工作英文題、句型與範例，以及文法、多益職場題和聽力逐字稿，均由 FluentPath 原創。基礎聽力使用預錄音檔，工作英文使用裝置語音。</p><p><a href="./data/vocabulary-source.txt" target="_blank" rel="noopener">單字清單的選詞方式與授權</a></p><p>查字優先使用內建詞庫，另可使用 Free Dictionary API 英英釋義與 Cambridge 英漢詞典。</p>',
+      '<p>場景物件圖示使用 <a href="./data/illustrations.txt" target="_blank" rel="noopener">Twemoji · CC BY 4.0 與 OpenMoji · CC BY-SA 4.0</a>。生活場景及對話為原創教材。新課程的英文朗讀使用 Piper LJ Speech 預錄語音或裝置語音。</p><p>工作英文題、句型與範例，以及文法、多益職場題和聽力逐字稿，均由 FluentPath 原創。基礎聽力使用預錄音檔，工作英文使用裝置語音。</p><p><a href="./data/vocabulary-source.txt" target="_blank" rel="noopener">單字清單的選詞方式與授權</a></p><p>查字優先使用內建詞庫，另可使用 Free Dictionary API 英英釋義與 Cambridge 英漢詞典。</p>',
     );
   if (action === "daily") {
     const plan = dailyPractice(state);
@@ -814,7 +828,7 @@ main.addEventListener("submit", (event) => {
   if (save()) toast("已存成學習筆記");
 });
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && renderedDay !== dayKey() && ["map", "review"].includes(route()) && !dialog.open) render();
+  if (!document.hidden && renderedDay !== dayKey() && ["map", "practice", "review"].includes(route()) && !dialog.open) render();
 });
 let selectionTimer;
 function selectedLookup() {
@@ -867,7 +881,7 @@ dialog.addEventListener("click", (e) => {
 });
 window.addEventListener("pagehide", stopSpeaking);
 window.addEventListener("hashchange", () => {
-  stopSpeaking();
+  studio.navigate();
   chosen = null;
   if (dialog.open) dialog.close();
   render();
@@ -876,9 +890,13 @@ window.addEventListener("hashchange", () => {
 });
 window.addEventListener("storage", (e) => {
   if (e.key === "fluentpath.en.v1") {
-    Object.assign(state, readState());
-    chosen = null;
-    render();
+    syncingStorage = true;
+    try {
+      Object.assign(state, readState());
+      studio.reset();
+      chosen = null;
+      render();
+    } finally { syncingStorage = false; }
   }
 });
 async function loadBank() {
@@ -895,7 +913,7 @@ async function loadBank() {
   }
   const current = route();
   const activeId = state.active ? state.active.ids[state.active.index] : null;
-  if (current === "map" || current === "review" || current === "track/vocabulary" ||
+  if (current === "practice" || current === "review" || current === "track/vocabulary" ||
       current.startsWith("lesson/vocab-") || (current === "play" && activeId?.startsWith("word-"))) render();
 }
 render();

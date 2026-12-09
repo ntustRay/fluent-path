@@ -1,3 +1,4 @@
+import { readLearning } from "./learning.js";
 import { workLessons, workTracks } from "./data/work.js";
 
 const key = "fluentpath.en.v1";
@@ -17,6 +18,7 @@ const mixedOrder = Array.from(
 
 const emptyState = () => ({
   xp: 0,
+  path: readLearning(),
   days: {},
   cleared: {},
   mastered: {},
@@ -48,6 +50,7 @@ function normalizeState(saved) {
   const state = emptyState();
   if (!isMap(saved)) return state;
   state.xp = count(saved.xp);
+  state.path = readLearning(saved.path);
   state.days = mapOf(saved.days, (value, name) => {
     if (!validDay(name) || !isMap(value)) return;
     return { answers: count(value.answers), correct: count(value.correct), rounds: count(value.rounds) };

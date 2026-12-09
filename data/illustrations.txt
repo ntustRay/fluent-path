@@ -1,0 +1,16 @@
+Object symbols in assets/objects.svg are selected Twemoji graphics by Twitter, Inc. and other contributors, including the Twemoji community.
+https://github.com/jdecked/twemoji
+https://github.com/boywithkeyboard/twemoji_svg (@twemoji/svg 15.0.0)
+Graphics licensed under Creative Commons Attribution 4.0 International.
+https://creativecommons.org/licenses/by/4.0/
+SVGs have been optimized and collected into a symbol sprite. Some exercises use alternate colors and orientations. The room scenes and exercises are original FluentPath materials.
+
+Alternate symbols in assets/alternate.svg are OpenMoji 15.1.0 graphics by the OpenMoji contributors.
+https://openmoji.org/ and https://github.com/hfg-gmuend/openmoji
+This separate sprite is distributed under the same Creative Commons Attribution-ShareAlike 4.0 International license.
+https://creativecommons.org/licenses/by-sa/4.0/
+Original view boxes preserved. Nonessential group IDs and comments removed and symbols combined for static hosting.
+
+New spoken prompts were synthesized locally with Piper and the en_US-ljspeech-medium voice, using the public-domain LJ Speech dataset.
+https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/ljspeech/medium
+https://keithito.com/LJ-Speech-Dataset/

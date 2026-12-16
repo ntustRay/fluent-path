@@ -69,7 +69,7 @@ export function readLearning(input) {
     english: p.english === true,
     home: p.home === true,
     last:
-      typeof p.last === "string" && /^(?:course|world|topics|level|coach)(?:\/[a-z0-9-]+){0,3}$/.test(p.last)
+      typeof p.last === "string" && /^(?:course|build|world|topics|level|coach)(?:\/[a-z0-9-]+){0,3}$/.test(p.last)
         ? p.last
         : "",
     topic: cleanId(p.topic) ? p.topic : "daily",

@@ -41,9 +41,26 @@
     {
       "path": "agents/architecture/README.md",
       "purpose": "專案架構、主要流程與修改入口"
+    },
+    {
+      "path": "data/catalog.js",
+      "purpose": "課程索引、搜尋、每日一句"
+    },
+    {
+      "path": "builder.js",
+      "purpose": "英文組句與獨立複習"
+    },
+    {
+      "path": "account.js",
+      "purpose": "登入、離線快取與同步衝突"
+    },
+    {
+      "path": "server/index.js",
+      "purpose": "Neon Function 身分驗證與進度 API"
     }
   ],
   "commands": {
-    "test": "npm test"
+    "test": "npm test",
+    "check:neon": "npm run check:neon"
   }
 }

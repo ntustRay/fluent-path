@@ -1,13 +1,14 @@
-import { action, esc, link, plainTitle, meter, tabs } from "./controls.js";
+import { action, esc, say, link, plainTitle, meter, tabs } from "./controls.js";
 import { createAlbum } from "./photos.js";
 import { createCoach } from "./coach.js";
 import { createDiagnosis } from "./diagnosis.js";
 import { art, createWorld, relatedRoom } from "./world.js";
 import { createStories, getCourse, completedSteps, modeLabels } from "./stories.js";
-import { topics, courses } from "./data/stories.js";
+import { topics, courses, turns, dailyTurn } from "./data/catalog.js";
+import { createBuilder } from "./builder.js";
 import { skillNames } from "./data/placement.js";
 import { getRoom, rooms } from "./data/places.js";
-import { dueRows, practices, record } from "./learning.js";
+import { nextDate, dueRows, practices, record } from "./learning.js";
 import { streak, dayKey } from "./model.js";
 import { speak, stopSpeaking } from "./speech.js";
 
@@ -18,6 +19,7 @@ export const studyViews = [
   "photos",
   "topics",
   "course",
+  "build",
   "level",
   "progress",
   "coach",
@@ -48,6 +50,7 @@ export function createStudio({ state, save, go, main, render, toast, note }) {
   const api = { p, t, save, go, refresh, toast, note, mark, listen, day: dayKey };
   const world = createWorld(api),
     stories = createStories(api),
+    builder = createBuilder(api),
     diagnosis = createDiagnosis(api),
     album = createAlbum(api),
     coach = createCoach(api);
@@ -69,6 +72,7 @@ export function createStudio({ state, save, go, main, render, toast, note }) {
     const review = dueRows(p(), dayKey());
     const next = review.map((row) => destination(...row)).find(Boolean);
     const starter = resume === "level" ? "topics/" + p().topic : resume;
+    const today = dailyTurn(dayKey());
     return p().home
       ? [
           [5, "world/living/recall", t("看圖說出物品", "Name the objects")],
@@ -80,30 +84,44 @@ export function createStudio({ state, save, go, main, render, toast, note }) {
           ],
         ]
       : [
-          [5, next?.url || "review", t("複習", "Review")],
+          [
+            5,
+            next?.url || "build/" + today.course.id + "/" + today.index,
+            next ? t("到期複習", "Review due") : t("重組每日一句", "Build today’s reply"),
+          ],
           [5, weak, weak === "level" ? t("開始程度診斷", "Start placement") : labels[selected]],
-          [10, starter, t("接續主題或場景", "Continue learning")],
+          [
+            10,
+            starter,
+            p().last ? t("接續上次進度", "Resume learning") : t("生活情境對話", "Everyday conversations"),
+          ],
         ];
   }
   function home() {
     const path = p(),
       remaining = dueRows(path, dayKey()).length;
-    const first = !path.history.length && !path.last;
-    const recent = path.last.split("/"),
-      lastCourse = recent[0] === "course" && getCourse(recent[1]),
-      lastPlace = recent[0] === "world" && getRoom(recent[1]);
-    const goal = first
-      ? t("從客廳開始學英文", "English in your living room")
-      : lastCourse
-        ? t(lastCourse.name, lastCourse.en)
-        : lastPlace
-          ? t(lastPlace.name, lastPlace.en)
-          : t("今天想練什麼？", "What will you practice?");
-    return `<div class="fp-title"><h1>${t("今天的英文練習", "Today’s English")}</h1><div class="fp-actions">${link("settings", t("設定與備份", "Settings"), "quiet")}${action("english", t("全英文", "繁中"))}</div></div>
- <section class="fp-hero"><div><div class="fp-eyebrow">${first ? t("生活環境", "Everyday places") : t("繼續上次進度", "Continue learning")}</div><h2>${esc(goal)}</h2>
- <p>${first ? t("找出遙控器，再用英文說出它在哪裡。", "Find the remote and say where it is. Listen, speak and write about familiar objects.") : t("今天可以接著練，也能選一個不同的場景。", "Resume a lesson or try a new place.")}</p>
- <div class="fp-actions">${link(path.last || "world/living", first ? t("進入客廳", "Enter the room") : t("繼續學習", "Continue"), "gold")}${link("level", path.assessment.length === 16 ? t("程度報告", "My levels") : t("程度診斷", "Placement test"), "outline")}</div></div>
- <a href="#world/${lastPlace?.scene != null ? lastPlace.id : "living"}" class="fp-room-preview" aria-label="${t("探索場景", "Explore objects")}">${art(lastPlace?.scene != null ? lastPlace : getRoom("living"))}</a></section>
+    const today = dayKey();
+    const { course, step, index } = dailyTurn(today);
+    const challenge = "build/" + course.id + "/" + index;
+    const complete = path.records[course.id + "~build" + index]?.pass;
+    const last = path.last.split("/");
+    const item = getCourse(last[1]) || getRoom(last[1]) || topics.find((o) => o.id === last[1]);
+    const resume = path.last && item;
+    const week = Array.from({ length: 7 }, (_, i) => nextDate(today, i - 6));
+    const days = week.map((date) => state.days[date]?.answers || 0);
+    const labels = t("日一二三四五六", "SMTWTFS");
+    return `<div class="fp-title home-title"><h1>${t("今天的英文練習", "Today’s English")}</h1><div class="fp-actions">${link("settings", t("設定與備份", "Settings"), "quiet")}${action("english", t("全英文", "繁中"))}</div></div>
+ <section class="daily-scene">
+  <div class="daily-copy"><div class="day-kicker"><span>${t("每日一句", "Daily English")}</span> ${course.level}　${t(course.name, course.en)}</div>
+    <h2 lang="en">${esc(step.ask)}</h2><p>${t(step.goal, "Your turn. Build a natural reply.")}</p>
+    <div class="fp-actions">${link(challenge, complete ? t("再練一次", "Practice again") : t("重組回覆", "Build a reply"), "gold")}${say(step.ask, t("聽發音", "Listen"))}
+    ${link("course/" + course.id + "/" + index, t("完整對話", "Conversation"), "outline")}</div>
+  </div>
+  <img src="./assets/hero-landscape.png" width="660" height="330" fetchpriority="high" alt="">
+ </section>
+ <div class="resume-bar"><img class="pixel" src="./assets/fox.png" width="38" height="38" alt="">
+ <div><small>${resume ? t("繼續上次進度", "Continue learning") : t("第一次來？", "New here?")}</small><b>${resume ? esc(t(item.name, item.en)) : t("用 16 題找到適合你的起點", "Find your level in 16 questions")}</b></div>
+ ${link(resume ? path.last : "level", resume ? t("繼續學習", "Resume") : t("程度診斷", "Placement"), "accent")}</div>
  <div class="fp-homeduo"><section class="fp-panel"><div class="fp-between"><h2>${t("今日 20 分鐘", "20-minute plan")}</h2>${tabs([t("通勤", "Commute"), t("居家", "Home")], Number(path.home), "routine")}</div>
  ${recommendations()
    .map(
@@ -112,11 +130,22 @@ export function createStudio({ state, save, go, main, render, toast, note }) {
    )
    .join("")}</section>
  <section class="fp-panel"><div class="fp-between"><h2>${t("學習足跡", "Activity")}</h2>${link("progress", t("完整紀錄", "Progress"), "quiet")}</div>
- <div class="fp-metrics short"><div><b>${streak(state)}</b><small>${t("連續天數", "Day streak")}</small></div><div><b>${courses.reduce((n, c) => n + completedSteps(path, c), 0)}/96</b><small>${t("對話任務", "Story turns")}</small></div><div><b>${remaining}</b><small>${t("場景與對話到期", "Reviews due")}</small></div></div>
+ <div class="week-chart" aria-label="${t("近七天作答數", "Answers in the last seven days")}">${week.map((date, i) => `<div class="${i === 6 ? "today" : ""}" title="${date} · ${days[i]}"><span>${days[i]}</span><i style="height:${Math.round((27 * days[i]) / Math.max(1, ...days)) + 4}px"></i><small>${i === 6 ? t("今天", "Today") : labels[new Date(date + "T12:00:00Z").getUTCDay()]}</small></div>`).join("")}</div>
+ <div class="fp-metrics short"><div><b>${streak(state)}</b><small>${t("連續天數", "Day streak")}</small></div><div><b>${courses.reduce((n, c) => n + completedSteps(path, c), 0)}/${turns.length}</b><small>${t("對話任務", "Story turns")}</small></div><div><b>${remaining}</b><small>${t("場景與對話到期", "Reviews due")}</small></div></div>
  <div class="fp-actions">${link("notes", t("我的筆記", "Notes"))}${link("library", t("句型教材", "Phrases"))}${link("toeic", t("多益路線", "TOEIC"))}</div></section></div>
+ <div class="fp-title"><h2>${t("主題對話", "Conversations")}</h2>${link("topics", t("全部 " + courses.length + " 門課", "All " + courses.length + " courses"), "quiet")}</div>
+ <div class="quick-topics">${topics
+   .map(
+     (topic) =>
+       `<a href="#topics/${topic.id}"><b>${t(topic.name, topic.en)}</b>${meter(
+         topic.units.reduce((sum, c) => sum + completedSteps(path, c), 0),
+         topic.units.length * 3,
+       )}</a>`,
+   )
+   .join("")}</div>
  <div class="fp-title"><h2>${t("探索生活場景", "Explore your surroundings")}</h2>${link("places", t("看全部 67 個空間", "All 67 places"), "quiet")}</div>
  <div class="fp-strip">${rooms
-   .slice(1, 5)
+   .slice(0, 4)
    .map(
      (r) =>
        `<a href="#world/${r.id}" class="fp-place"><div class="fp-thumb">${art(r)}</div><div class="fp-place-info"><b>${t(r.name, r.en)}</b><small>${t(r.en, "8 objects")}</small></div></a>`,
@@ -127,6 +156,11 @@ export function createStudio({ state, save, go, main, render, toast, note }) {
     const [id, skill] = key.split("~"),
       c = getCourse(id),
       place = getRoom(r.place);
+    if (c && /^build[012]$/.test(skill))
+      return {
+        url: "build/" + id + "/" + skill.at(-1),
+        title: t("組句", "Build") + " · " + t(c.name, c.en) + " · " + (Number(skill.at(-1)) + 1),
+      };
     if (c && c.steps[skill])
       return { url: "course/" + c.id + "/" + skill, title: t(c.name, c.en) + " · " + (Number(skill) + 1) };
     if (id.startsWith("photo-")) return { url: "photos/" + r.place, title: t("我的環境", "My photos") };
@@ -177,11 +211,15 @@ export function createStudio({ state, save, go, main, render, toast, note }) {
      return `<div class="fp-between"><b>${t(["聽音", "回想", "拼字", "變體", "造句"][i], m)}</b><span>${n} / ${all.length}</span></div>${meter(n, all.length)}`;
    })
    .join("")}${link("places", t("繼續探索", "Explore"))}</section>
- <section class="fp-panel"><h2>${t("主題任務", "Courses")}</h2>${topics.map((x) => `<a href="#topics/${x.id}" class="fp-task"><b>${t(x.name, x.en)}</b><small>${x.units.reduce((n, c) => n + completedSteps(path, c), 0)} / 12 ›</small></a>`).join("")}</section>
+ <section class="fp-panel"><h2>${t("主題任務", "Courses")}</h2>${topics.map((x) => `<a href="#topics/${x.id}" class="fp-task"><b>${t(x.name, x.en)}</b><small>${x.units.reduce((n, c) => n + completedSteps(path, c), 0)} / ${x.units.length * 3} ›</small></a>`).join("")}</section>
+ <section class="fp-panel"><h2>${t("重組回覆", "Sentence builder")} · ${turns.filter(({ course, index }) => path.records[course.id + "~build" + index]?.pass).length} / ${turns.length}</h2>
+ ${meter(turns.filter(({ course, index }) => path.records[course.id + "~build" + index]?.pass).length, turns.length)}</section>
  <section class="fp-panel"><h2>${t("歷次診斷", "Placement history")}</h2><small>${skillNames.map((x) => t(...x)).join(" / ")}</small>${path.history
    .slice()
    .reverse()
-   .map((row) => `<div class="fp-task">${row.day}<b>${row.levels.map((x) => x || "—").join(" / ")}</b></div>`)
+   .map(
+     (row) => `<div class="fp-task">${row.day}<b>${row.levels.map((x) => x || "—").join(" / ")}</b></div>`,
+   )
    .join(
      "",
    )}<h3>${t("近期作答", "Recent activity")}</h3>${daily.map(([d, a]) => `<p>${d}　${a.answers} ${t("次", "attempts")}</p>`).join("") || "—"}</section></div>`;
@@ -204,11 +242,20 @@ export function createStudio({ state, save, go, main, render, toast, note }) {
       coach.leave();
       lastView = view;
     }
-    if (["course", "world", "topics", "coach"].includes(view) && id && /^[a-z0-9-]+$/.test(id)) {
+    if (["course", "build", "world", "topics", "coach"].includes(view) && id && /^[a-z0-9-]+$/.test(id)) {
       const actual =
-        view === "world" ? getRoom(id) : view === "topics" ? topics.some((x) => x.id === id) : getCourse(id);
+        view === "world"
+          ? getRoom(id)
+          : view === "topics"
+            ? topics.some((x) => x.id === id)
+            : getCourse(id);
       const route = [view, id, method, focus].filter((x) => x && /^[a-z0-9-]+$/.test(x)).join("/");
-      if (actual && p().last !== route && location.hash !== "#" + p().last && view + "/" + id !== lastRoute) {
+      if (
+        actual &&
+        p().last !== route &&
+        location.hash !== "#" + p().last &&
+        view + "/" + id !== lastRoute
+      ) {
         p().last = route;
         save();
       }
@@ -221,6 +268,7 @@ export function createStudio({ state, save, go, main, render, toast, note }) {
       photos: () => album.render(id || ""),
       topics: () => stories.browse(id),
       course: () => stories.lesson(id, method),
+      build: () => builder.page(id, method),
       level: diagnosis.page,
       progress,
       coach: () => coach.render(id),
@@ -234,6 +282,7 @@ export function createStudio({ state, save, go, main, render, toast, note }) {
     stories.reset();
     coach.leave();
     diagnosis.reset();
+    builder.reset();
     lastRoute = "";
     lastView = "";
   }
@@ -242,6 +291,7 @@ export function createStudio({ state, save, go, main, render, toast, note }) {
     lastRoute = "";
     stopSpeaking();
     coach.leave();
+    if (!location.hash.startsWith("#build/")) builder.reset();
     if (!location.hash.startsWith("#world/")) world.leave();
     if (!location.hash.startsWith("#course/")) stories.reset();
   }
@@ -270,7 +320,8 @@ export function createStudio({ state, save, go, main, render, toast, note }) {
     if (act.startsWith("test-") || act === "self-eval") return diagnosis.click(act, arg);
     if (act === "correct") return coach.send(true);
     if (act === "clear-ai") return coach.clear();
-    if (lastView === "course") return stories.click(act, arg);
+    if (lastView === "build") return builder.click(act, arg);
+    if (lastView === "topics" || lastView === "course") return stories.click(act, arg);
     if (lastView === "photos") return album.click(act, arg);
     if (lastView === "world") return world.click(act, arg);
   }
@@ -288,6 +339,7 @@ export function createStudio({ state, save, go, main, render, toast, note }) {
     else void album.submit(form).catch((err) => toast(err.message));
   });
   main.addEventListener("input", (e) => {
+    if (lastView === "topics") stories.filter(e.target);
     const { id, value } = e.target;
     if (id === "word-line") world.edit(value);
     if (id === "story-answer") stories.edit(value);

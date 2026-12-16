@@ -1,4 +1,5 @@
 import { createStudio, studyViews } from "./studio.js";
+import { createAccount } from "./account.js";
 import { addVoiceFeedback } from "./coach.js";
 import { lessons as foundationLessons } from "./data/lessons.js";
 import { workLessons, workTracks } from "./data/work.js";
@@ -7,7 +8,6 @@ import { mountRecorder } from "./vendor/micro-cues/recorder.js";
 import { speak, stopSpeaking } from "./speech.js";
 import {
   readState,
-  persist,
   dayKey,
   streak,
   vocabularyQuestion,
@@ -140,6 +140,17 @@ let chosen = null,
   noticeTimer;
 const routes = { map:["首頁","Home"],places:["環境","Places"],topics:["主題","Topics"],practice:["加練","Practice"],review:["複習","Review"],progress:["進度","Progress"] };
 const studio=createStudio({state,main,save,go,render,toast,note:noteEditor});
+const account=createAccount({state,panel,dialog,t:studio.t,toast,download,replace(value){
+  syncingStorage = true;
+  try {
+    stopSpeaking();
+    Object.assign(state,value);
+    studio.reset();
+    chosen = null;
+    if (dialog.open && !$("#account-body")) dialog.close();
+    render();
+  } finally { syncingStorage=false; }
+}});
 const navIcons={map:"map",places:"pin",topics:"book",practice:"play",review:"review",progress:"target"};
 const focusOptions = { mixed: "三類輪練", ...Object.fromEntries(Object.entries(workTracks).map(([id, track]) => [id, track.title])) };
 let renderedDay;
@@ -158,7 +169,7 @@ function toast(message) {
 function save() {
   if (syncingStorage) return true;
   try {
-    persist(state);
+    account.save(state);
     return true;
   } catch {
     if (!saveWarned) toast("瀏覽器無法儲存，這次進度會保留到關閉分頁。");
@@ -176,7 +187,7 @@ function progress(value, max) {
 }
 function header() {
   const view = route().split("/")[0],
-    nav = Object.hasOwn(routes, view) ? view : ({ world:"places",photos:"places",course:"topics",coach:"topics",level:"progress",settings:"progress",notes:"review" })[view] ?? "practice";
+    nav = Object.hasOwn(routes, view) ? view : ({ world:"places",photos:"places",course:"topics",build:"topics",coach:"topics",level:"progress",settings:"progress",notes:"review" })[view] ?? "practice";
   document.documentElement.lang=state.path.english?"en":"zh-Hant";
   document.querySelector(".footer-actions a").textContent=studio.t("學習設定","Settings");
   document.querySelector(".footer-actions button").textContent=studio.t("教材來源","Sources");
@@ -187,7 +198,7 @@ function header() {
     )
     .join("");
   $("#player").innerHTML =
-    `<button class="lookup-top" data-do="lookup" aria-label="查字典">${icon("search")}</button><span class="xp">${icon("bolt")}${fmt(state.xp)} XP</span><img src="./assets/fox.png" alt="狐狸冒險者" class="avatar pixel">`;
+    `<button class="lookup-top" data-do="lookup" aria-label="查字典">${icon("search")}</button><span class="xp">${icon("bolt")}${fmt(state.xp)} XP</span><button data-do="account" id="account-button">${esc(account.text())}</button>`;
 }
 function units(track) {
   return track === "vocabulary"
@@ -392,7 +403,7 @@ function settings() {
       <button type="button" class="mc-button button primary mc-focus mc-press" data-do="calendar">${icon("bell")} 下載每日提醒 .ics</button>
     </section>
     <section class="mc-panel study-card"><h2>學習紀錄與備份</h2>
-      <p class="muted">題目進度、錯題、筆記和設定存在目前的瀏覽器。換裝置時可用 JSON 備份還原。</p>
+      <p class="muted">${account.signed()?"已使用帳號同步，匯入備份也會更新雲端。":"訪客進度保留於瀏覽器。登入後可跨裝置同步。"} <button data-do="account">帳號與同步</button></p>
       ${days.length ? `<table class="study-history"><caption>最近 ${Math.min(days.length, 7)} 個練習日</caption><thead><tr><th scope="col">日期</th><th scope="col">作答</th><th scope="col">答對</th></tr></thead><tbody>${days.slice(0, 7).map(([date, d]) => `<tr><th scope="row">${esc(date)}</th><td>${fmt(d.answers)}</td><td>${fmt(d.correct)}</td></tr>`).join("")}</tbody></table>` : '<p class="muted">開始作答後，這裡會顯示練習日期和題數。</p>'}
       <div class="mc-toolbar actions"><button class="mc-button button" data-do="export-backup">匯出學習資料</button><button class="mc-button button" data-do="pick-backup">匯入備份</button><input type="file" id="backup-file" accept=".json,application/json" hidden></div>
     </section></div>`;
@@ -674,9 +685,9 @@ async function importBackup(file) {
   } catch (error) {
     return toast(error.message || "備份檔無法讀取。");
   }
-  if (!window.confirm("匯入後會以備份內容取代目前瀏覽器的學習進度、錯題、筆記與設定。要繼續嗎？")) return;
+  if (!window.confirm(account.signed()?"匯入會取代這個帳號的本機和雲端紀錄。要繼續嗎？":"匯入會取代這個瀏覽器的訪客進度、錯題、筆記與設定。要繼續嗎？")) return;
   try {
-    persist(restored);
+    account.save(restored);
   } catch {
     return toast("瀏覽器無法儲存備份，請檢查儲存空間後重試。");
   }
@@ -695,6 +706,7 @@ document.addEventListener("click", (e) => {
   const a = state.active,
     q = a && !a.finished ? findQuestion(a.ids[a.index])?.q : null;
   if (action === "close") return dialog.close();
+  if (action === "account") return account.open();
   if (action === "lookup") return dictionary();
   if (action === "word") return dictionary(value);
   if (action === "sources")
@@ -888,17 +900,6 @@ window.addEventListener("hashchange", () => {
   window.scrollTo(0, 0);
   main.focus({ preventScroll: true });
 });
-window.addEventListener("storage", (e) => {
-  if (e.key === "fluentpath.en.v1") {
-    syncingStorage = true;
-    try {
-      Object.assign(state, readState());
-      studio.reset();
-      chosen = null;
-      render();
-    } finally { syncingStorage = false; }
-  }
-});
 async function loadBank() {
   try {
     const response = await fetch("./data/vocabulary.json");
@@ -917,4 +918,7 @@ async function loadBank() {
       current.startsWith("lesson/vocab-") || (current === "play" && activeId?.startsWith("word-"))) render();
 }
 render();
-loadBank();
+void account.init();
+if (/^(practice|review|track|play|lesson)/.test(route())) void loadBank();
+else if ("requestIdleCallback" in window) window.requestIdleCallback(loadBank,{timeout:1600});
+else setTimeout(loadBank,300);

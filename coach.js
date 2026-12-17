@@ -1,5 +1,5 @@
 import { action, plainTitle, link, recordVoice, say, esc } from "./controls.js";
-import { courses } from "./data/stories.js";
+import { courses } from "./data/catalog.js";
 
 // Use an on-device model only. Never send learner writing, pictures or recordings to a server.
 async function promptLocal(prompt, signal, blob = null) {

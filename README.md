@@ -2,15 +2,23 @@
 
 [開啟 FluentPath](https://ntustray.github.io/fluent-path/)
 
-從[生活場景](https://ntustray.github.io/fluent-path/#places)認識身邊的物品，或到[主題課程](https://ntustray.github.io/fluent-path/#topics)練習英文對話。手機和電腦都能使用，無須登入。
+從[生活場景](https://ntustray.github.io/fluent-path/#places)認識身邊的物品，或到[主題課程](https://ntustray.github.io/fluent-path/#topics)練習英文對話。手機和電腦都能用訪客模式練習。選擇登入後，學習紀錄可跨裝置同步。
+
+## 登入與同步
+
+1. 點右上角「登入」，選 Google 或 Email 驗證碼。初次登入時，可以複製這個瀏覽器的訪客進度，或從空白進度開始。訪客原檔會保留。已經有雲端資料的帳號會載入原有紀錄。
+2. 右上角顯示同步狀態。網路中斷時，已登入的頁面會暫存變更，恢復連線後再同步。若兩台裝置都有變更，先分別下載備份，再選擇要保留的版本。登入後匯入 JSON 也會取代帳號的雲端進度。
+3. 同步內容包含進度、錯題、筆記、文字草稿、診斷紀錄和偏好。照片、照片標記及錄音留在本機。登出後回到原本的訪客進度。共用裝置請先確認已同步再登出，未同步的快取和「我的環境」照片會留在這台裝置。
+4. 若登入後無法取得工作階段，請確認瀏覽器允許此網站使用跨站 Cookie。無法連線時仍可用訪客模式和 JSON 備份。
 
 ## 開始學習
 
 1. 進入[程度診斷](https://ntustray.github.io/fluent-path/#level)。16 題分單字、文法、閱讀應答和聽力，前半段的結果決定後半段題目。略過的面向標為未測完。口說和寫作另做自評。A1–B2 是選課建議，未經標準化校準，不換算檢定分數。
 2. 從 10 類共 67 個空間選擇場景。客廳、廚房、浴廁、臥室、辦公室、教室和電梯有完整插圖，其他地方用物件圖卡。215 項物品與相關概念可以練聽音、回想、拼字、變體、造句和任務。試試[打開第二個抽屜找茶匙](https://ntustray.github.io/fluent-path/#world/kitchen/mission)。
 3. 到「我的環境」選擇照片，點圖標記物件，填寫英文名稱、中文與例句。照片會縮小並重新編碼，和標記一起存在這個瀏覽器的 IndexedDB，不隨學習 JSON 匯出。移除前請保留原始照片。
-4. 八個主題有 32 門課、96 段情境任務。依程度選擇引導、標準或挑戰模式。用文字或口說回應，對照示例後自評。作答紀錄與練習草稿包含在原有 JSON 備份內。
-5. 首頁可選通勤或居家練習。手動切換英文介面後，新場景和情境課會隱藏中文提示。原有文法、單字、工作題庫和部分設定保留繁中教學說明。
+4. 八個主題有 64 門課、192 段情境任務。搜尋可跨主題找中英文內容，並篩選 A1 到 B2 程度或尚未完成的課。依程度選擇引導、標準或挑戰模式。用文字或口說回應，對照示例後自評。作答紀錄與練習草稿包含在原有 JSON 備份內。
+5. 首頁每天輪替一句對話，點「重組回覆」依序放入單字，點已放入的字可撤回。192 個組句練習有獨立的複習紀錄。答案比對課程的範例語序，其他合理說法可在完整對話自評。
+6. 首頁可選通勤或居家練習。手動切換英文介面後，新場景和情境課會隱藏中文提示。原有文法、單字、工作題庫和部分設定保留繁中教學說明。
 
 ## 裝置 AI 與本機資料
 
@@ -28,7 +36,7 @@ AI 自由對話、寫作建議與錄音回饋需要瀏覽器支援對應輸入�
 
 在「學習設定」選台灣時間，下載每日提醒的 `.ics`，再匯入行事曆並確認活動通知。Google 日曆可在電腦匯入，再從手機查看。
 
-進度、錯題、筆記和偏好存於目前瀏覽器的 localStorage。換裝置時，在學習設定匯出 JSON，再於新裝置匯入。匯入前會確認是否以備份覆蓋現有紀錄。
+訪客進度、錯題、筆記和偏好存於目前瀏覽器的 localStorage。換裝置時，在學習設定匯出 JSON，再於新裝置匯入。匯入前會確認是否以備份覆蓋現有紀錄。
 
 ## 本機執行
 
@@ -36,7 +44,7 @@ AI 自由對話、寫作建議與錄音回饋需要瀏覽器支援對應輸入�
 2. 開啟 `http://localhost:8000`。網站使用原生 ES modules，前端無需安裝套件。
 3. 使用 Node.js 20 或更新版本執行 `npm test`，驗證字庫、題庫、音檔與學習流程。
 
-GitHub Pages 從 `main` 發布。
+GitHub Pages 從 `main` 發布。Neon 設定、驗證方式和重新打包指令見 [帳號與同步](server/README.md)。
 
 `vendor/micro-cues/` 的 UI、提示音與錄音模組取自 [micro-cues 0.1.1](https://github.com/ntustRay/micro-cues/tree/24b4de81a483c629cc0b56a197f0382aa5ed59de)。更新時從同一個版本複製 `ui.css`、`audio.js` 和 `recorder.js`。
 
@@ -52,7 +60,7 @@ GitHub Pages 從 `main` 發布。
 
 ## 新教材維護
 
-- [場景清單](data/places.js)、[室內教材](data/interiors.js)、[任務順序](missions.js)、[主題對話](data/stories.js) 和 [診斷題](data/placement.js) 的 ID 及既有排序需保持相容。
+- [場景清單](data/places.js)、[室內教材](data/interiors.js)、[任務順序](missions.js)、[主題對話](data/stories.js) 、[延伸對話](data/conversations.js) 和 [診斷題](data/placement.js) 的 ID 及既有排序需保持相容。
 - [插圖與語音來源](data/illustrations.txt) 包含 Twemoji 與 OpenMoji 的署名、授權和修改說明。兩套物件圖示是獨立的 SVG sprite。
-- 644 段原創英語朗讀使用 Piper 合成。每段都是獨立 MP3，依序收在約 250 KB 的檔案中。讀取哪段由 [逐字稿與位移表](data/speech-map.js) 決定。瀏覽器只按需讀取，無預錄片段時使用裝置語音。
+- 原有 32 門對話課和其他教材共 644 段原創英語朗讀使用 Piper 合成。每段都是獨立 MP3，依序收在約 250 KB 的檔案中。讀取哪段由 [逐字稿與位移表](data/speech-map.js) 決定。瀏覽器只按需讀取，新增的 32 門課使用裝置語音，未安裝英文語音時仍可閱讀與組句。
 - 只有重建語音才需要 Python、piper-tts 1.9、FFmpeg 與 en_US-ljspeech-medium.onnx 和同名 .json 設定檔。從根目錄執行 `python3 scripts/render-speech.py /path/to/en_US-ljspeech-medium.onnx`，腳本會呼叫打包器。新的原始片段暫存於已排除版控的 audio/.voice-cache/。

@@ -1,0 +1,22 @@
+name: FluentPath checks
+on:
+  pull_request:
+  push:
+    branches: [main, feat/fluent-path-neon-learning]
+permissions:
+  contents: read
+jobs:
+  learning:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm test
+      - name: Check public service health without a user account
+        if: github.event_name == 'push'
+        run: node scripts/check-neon.mjs

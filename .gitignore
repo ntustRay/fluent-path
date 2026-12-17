@@ -1,1 +1,6 @@
 audio/.voice-cache/
+node_modules/
+dist/
+.env
+.env.*
+.neon/

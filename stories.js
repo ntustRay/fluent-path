@@ -10,7 +10,7 @@ import {
   meter,
   symbol,
 } from "./controls.js";
-import { topics, courses } from "./data/stories.js";
+import { topics, courses, alternatives, matches } from "./data/catalog.js";
 import { shuffled } from "./learning.js";
 import { rooms } from "./data/places.js";
 const artwork = ["cup", "note", "case", "net", "chart", "laptop", "keyboard", "headset"];
@@ -34,22 +34,58 @@ export function createStories(api) {
     passed = null,
     chosen = false,
     writing = false;
+  let search = "",
+    band = "",
+    unfinished = false,
+    activeTopic;
+  function results() {
+    const found = (search.trim() || band ? courses : activeTopic.units).filter(
+      (c) => matches(c, search, band) && (!unfinished || completedSteps(p(), c) < c.steps.length),
+    );
+    return `<div class="fp-title"><h2>${search.trim() || band ? t("跨主題搜尋", "All topics") : t(activeTopic.name, activeTopic.en)} <small>${found.length} ${t("門課", "courses")}</small></h2>
+      <small>${t("程度標示僅供選課參考。", "Levels are approximate.")}</small></div>
+      ${
+        found.length
+          ? `<div class="fp-course-list">${found
+              .map((c) => {
+                const done = completedSteps(p(), c);
+                const next = c.steps.findIndex((_, j) => !p().records[stageKey(c, j)]?.pass);
+                const topic = topicOf(c.id);
+                return `<a class="fp-panel" href="#course/${c.id}/${Math.max(0, next)}">
+          <div class="fp-between"><small><strong class="fp-band">${c.level}</strong> ${t(topic.name, topic.en)}</small><b>${done === 3 ? "✓ " : ""}${done} / 3</b></div>
+          <h2>${t(c.name, c.en)}</h2><p lang="en">“${esc(c.steps[0].ask)}”</p>
+          ${meter(done, 3)}<small>${t(c.steps.map((s) => s.goal).join(" → "), c.speaker + " · " + c.en)}</small></a>`;
+              })
+              .join("")}</div>`
+          : `<p class="fp-panel">${t("沒有符合的課程，試著清除篩選。", "No matching courses. Try clearing your filters.")}</p>`
+      }`;
+  }
+  function filter(field) {
+    if (field.id === "fp-search") search = field.value;
+    else if (field.id === "fp-band") band = field.value;
+    else if (field.id === "fp-unfinished") unfinished = field.checked;
+    else return;
+    document.getElementById("fp-results").innerHTML = results();
+  }
   function browse(id) {
     const selected = topics.find((x) => x.id === id) || topics.find((x) => x.id === p().topic) || topics[0];
+    if (activeTopic !== selected) {
+      activeTopic = selected;
+      search = band = "";
+      unfinished = false;
+    }
     if (selected.id !== p().topic) {
       p().topic = selected.id;
       save();
     }
     return `${plainTitle(t("主題課程", "Topic courses"), link("level", t("程度診斷", "Placement test")))}
- <p class="fp-lede">${t("選一個你想用英文的場合。每門課有三段對話，可以說，也可以寫。", "Choose where to use English. Each course includes three turns to speak or write.")}</p>
+ <p class="fp-lede">${t("每門課有三段對話。可以直接開口、寫下回答，或先練習重組句子。", "Each course has three turns. Speak, write, or build a reply one word at a time.")}</p>
  <div class="fp-topics">${topics.map((x, n) => `<a class="${x === selected ? "current" : ""}" href="#topics/${x.id}">${topicImage(n)}${t(x.name, x.en)}</a>`).join("")}</div>
- <div class="fp-title"><h2>${t(selected.name, selected.en)}</h2><small>${t(selected.info, "Choose a lesson below.")}</small></div>
- <div class="fp-course-list">${selected.units
-   .map((c, i) => {
-     const next = c.steps.findIndex((_, j) => !p().records[stageKey(c, j)]?.pass);
-     return `<a class="fp-panel" href="#course/${c.id}/${Math.max(0, next)}"><div class="fp-between"><small>0${i + 1}</small><b>${completedSteps(p(), c)} / 3</b></div><h2>${t(c.name, c.en)}</h2><p lang="en">“${esc(c.steps[0].ask)}”</p>${meter(completedSteps(p(), c), 3)}<small>${t(c.steps.map((s) => s.goal).join(" → "), c.speaker + " · " + c.en)}</small></a>`;
-   })
-   .join("")}</div>`;
+ <div class="course-tools"><input id="fp-search" type="search" value="${esc(search)}" aria-label="${t("搜尋所有課程", "Search courses")}" placeholder="${t("搜尋全部課程，例如轉乘、延遲、cache", "Search all courses, e.g. train, cache")}">
+ <select id="fp-band" aria-label="${t("程度", "Level")}">${["", "A1", "A2", "B1", "B2"].map((v) => `<option value="${v}" ${v === band ? "selected" : ""}>${v || t("全部程度", "All levels")}</option>`).join("")}</select>
+ <label><input type="checkbox" id="fp-unfinished" ${unfinished ? "checked" : ""}> ${t("未完成", "Unfinished")}</label>
+ ${action("clear-filters", t("清除篩選", "Reset"), "", "quiet")}</div>
+ <section id="fp-results" aria-live="polite">${results()}</section>`;
   }
   function reset() {
     key = "";
@@ -74,7 +110,7 @@ export function createStories(api) {
       reset();
       key = currentKey;
       answer = p().drafts[key] || "";
-      order = shuffled([step.reply, ...course.miss]);
+      order = shuffled([step.reply, ...alternatives(course, index)]);
       p().topic = topic.id;
       save();
     }
@@ -119,7 +155,9 @@ export function createStories(api) {
  <form data-form="story"><textarea maxlength="1200" id="story-answer" name="reply" rows="3" placeholder="Your reply…" required>${esc(answer)}</textarea><div class="fp-actions"><button class="fp-btn accent">${t("對照範例", "Compare")}</button>${action("oral-reply", t("已口頭回答，自評", "Self-rate a spoken reply"))}</div></form>`
       }`;
     }
-    return `<section class="fp-narrow">${menu}${plainTitle(t(course.name, course.en))}${stages}${previous}${line}<div class="fp-panel">${panel}</div><div class="fp-actions">${link("coach/" + id, t("AI 對話與寫作回饋", "AI conversation and writing"))}${link("notes", t("筆記", "Notes"))}</div></section>`;
+    return `<section class="fp-narrow">${menu}${plainTitle(t(course.name, course.en))}${stages}${previous}${line}<div class="fp-panel">${panel}
+    <div class="fp-actions">${link("build/" + id + "/" + index, t("重組回覆", "Build a reply"))}
+    ${course.tip ? `<details class="turn-tip"><summary>${t("用法提示", "Key phrase")}</summary><b lang="en">${esc(course.term)}</b><p>${t(esc(course.tip), esc(course.steps.find((s) => s.reply.toLowerCase().includes(course.term.toLowerCase()))?.reply || course.en))}</p></details>` : ""}</div></div><div class="fp-actions">${link("coach/" + id, t("AI 對話與寫作回饋", "AI conversation and writing"))}${link("notes", t("筆記", "Notes"))}</div></section>`;
   }
   function transfer(id) {
     const pairs = {
@@ -139,6 +177,12 @@ export function createStories(api) {
     save();
   }
   async function click(id, arg) {
+    if (id === "clear-filters") {
+      search = band = "";
+      unfinished = false;
+      refresh();
+      return;
+    }
     const step = course.steps[index];
     if (id === "difficulty") {
       p().mode = Number(arg);
@@ -155,7 +199,7 @@ export function createStories(api) {
       } else {
         mark(key, false, course.id);
         help = true;
-        const repair = course.miss.indexOf(pick);
+        const repair = alternatives(course, index).indexOf(pick);
         mistake =
           course.id === "gaming-1" && index === 0
             ? [
@@ -201,5 +245,5 @@ export function createStories(api) {
     revealed = true;
     refresh();
   }
-  return { browse, lesson, click, submit, edit, reset };
+  return { browse, filter, lesson, click, submit, edit, reset };
 }
